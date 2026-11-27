@@ -171,6 +171,7 @@ mark{background:var(--hl-y);color:inherit;border-radius:3px;padding:0 1px}
 <script>
 "use strict";
 const OFFLINE=true; /* true en la versión instalable sin internet */
+const APP_VER="2026.11.26-2307";
 /* ---------- utilidades ---------- */
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -572,6 +573,9 @@ function openSettings(){
     <button class="btn" data-a="exportState">${ic("copy")}Copiar mi avance</button>
     <textarea id="imp" placeholder="Pega aquí el avance copiado" style="min-height:70px;font-family:var(--font-ui);font-size:13px"></textarea>
     <button class="btn" data-a="importState">Cargar avance pegado</button></div>
+   ${OFFLINE?`<div class="field"><label>Actualizar la app</label>
+    <p class="small" style="margin:0">Versión ${APP_VER}. Descarga la versión más nueva. Tu avance, notas y resaltados no se borran. Necesita internet.</p>
+    <button class="btn" data-a="forceUpdate">Buscar actualización</button></div>`:""}
    <p class="small">${OFFLINE?"Tu avance, notas y resaltados se guardan solo en este teléfono. La app funciona sin internet; preguntarle a Claude sí necesita conexión.":"Tu avance, notas y resaltados se guardan en este teléfono y, cuando hay internet, también en tu cuenta."}<br>Texto: Biblia Platense, traducción de Mons. Juan Straubinger (dominio público). Referencias cruzadas: OpenBible.info (CC-BY).</p>
   `);
   $("#fs").oninput=e=>{S.set.fs=+e.target.value;$("#fsv").textContent=S.set.fs;applySettings();save()};
@@ -614,6 +618,14 @@ document.addEventListener("click",async e=>{
     case "xref": { const fromV=cur&&cur.v; closeSheet(); openChapter(+d.b,+d.c,+d.v,{xref:true,fromV}); break }
     case "backTo": { const t=backTo; backTo=null; openChapter(t.b,t.c,t.v,{keepBack:false}); break }
     case "explain": explain(); break;
+    case "forceUpdate": {
+      if(!navigator.onLine){toast("Necesitas internet para actualizar");break}
+      el.textContent="Actualizando…"; el.disabled=true;
+      try{ const r=await fetch("sw.js",{cache:"no-store"}); if(!r.ok) throw 0; }catch(err){ toast("No hay conexión con tu página. Inténtalo con internet"); el.textContent="Buscar actualización"; el.disabled=false; break }
+      try{ const regs=await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r=>r.unregister())); }catch(err){}
+      try{ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(err){}
+      try{ localStorage.setItem(LS,JSON.stringify(S)) }catch(err){}
+      location.replace(location.pathname+"?v="+Date.now()); break }
     case "exportState": { const {read,hl,notes,last,hist,ord}=S; const code="MIBIBLIA1:"+btoa(unescape(encodeURIComponent(JSON.stringify({read,hl,notes,last,hist,ord})))); try{await navigator.clipboard.writeText(code);toast("Avance copiado. Pégalo en la otra versión")}catch(err){const t=$("#imp");t.value=code;t.focus();t.select();toast("Copia el texto seleccionado")} break }
     case "importState": { try{ const raw=$("#imp").value.trim(); if(!raw.startsWith("MIBIBLIA1:")) throw 0; const R=JSON.parse(decodeURIComponent(escape(atob(raw.slice(10))))); if(R.ord!==2) throw 0;
         const before=totalRead(); S.read=Object.assign({},R.read||{},S.read); S.hl=mergeStamped(S.hl,R.hl||{}); S.notes=mergeStamped(S.notes,R.notes||{});
@@ -656,7 +668,11 @@ if(OFFLINE){
     if($("#layer").innerHTML){sheetPushed=false;closeSheet(true);return}
     if(stack.length){if(view.name==="reader")backTo=null;goBack()}
   });
-  if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+  if("serviceWorker" in navigator){
+    const hadCtrl=!!navigator.serviceWorker.controller; let reloaded=false;
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(hadCtrl&&!reloaded){reloaded=true;location.reload()} });
+    window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{try{r.update()}catch(e){}}).catch(()=>{}));
+  }
 }
 /* ---------- arranque ---------- */
 (async()=>{
