@@ -499,9 +499,29 @@ function playerHTML(){const n=BIB.books[view.b].c[view.c-1].length;return `<div 
   <button class="ib" data-a="sNext" aria-label="Versículo siguiente">${ic("skipf")}</button>
   <span class="lbl" id="slbl">v. ${speech.v} de ${n}</span>
   <button class="ib" data-a="sStop" aria-label="Detener">${ic("stop")}</button></div>`}
+/* Mantener la pantalla encendida mientras lee: si la pantalla se apaga, el navegador corta la voz */
+let wakeLock=null,wakeWarned=false;
+async function keepAwake(on){
+  try{
+    if(on){
+      if(wakeLock) return;
+      if(!("wakeLock" in navigator)) throw new Error("sin soporte");
+      wakeLock=await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release",()=>{wakeLock=null});
+    }else if(wakeLock){ const w=wakeLock; wakeLock=null; await w.release(); }
+  }catch(e){
+    if(on&&!wakeWarned){wakeWarned=true;toast("Aquí no puedo evitar que la pantalla se apague; si se apaga, se corta la voz")}
+  }
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="visible"&&speech.on&&!speech.paused){
+    keepAwake(true);
+    try{ if(!speechSynthesis.speaking) speakCurrent() }catch(e){}
+  }
+});
 function startSpeech(v=1){
   if(!("speechSynthesis" in window)){toast("Tu navegador no puede leer en voz alta");return}
-  speech.on=true;speech.paused=false;speech.v=v;speakCurrent();render();
+  speech.on=true;speech.paused=false;speech.v=v;keepAwake(true);speakCurrent();render();
 }
 let speakGen=0;
 function speakCurrent(){
@@ -527,9 +547,9 @@ function chapterSpoken(){
   const {b,c}=view; markRead(b,c,true);
   const nx=nextOf(b,c);
   if(S.set.autoNext&&nx){view={name:"reader",b:nx[0],c:nx[1]};S.last={b:nx[0],c:nx[1],ts:Date.now()};save();speech.v=1;render();window.scrollTo(0,0);speakCurrent()}
-  else{speech.on=false;render();toast("Capítulo terminado y marcado como leído")}
+  else{speech.on=false;keepAwake(false);render();toast("Capítulo terminado y marcado como leído")}
 }
-function stopSpeech(){if(speech.on){speech.on=false;speakGen++;try{speechSynthesis.cancel()}catch(e){}}}
+function stopSpeech(){if(speech.on){speech.on=false;speakGen++;try{speechSynthesis.cancel()}catch(e){}}keepAwake(false)}
 function nextOf(b,c){if(c<BIB.books[b].c.length)return[b,c+1];if(b<BIB.books.length-1)return[b+1,1];return null}
 function prevOf(b,c){if(c>1)return[b,c-1];if(b>0)return[b-1,BIB.books[b-1].c.length];return null}
 function markRead(b,c,val){const k=ckey(b,c);if(val)S.read[k]=Date.now();else delete S.read[k];save()}
@@ -607,7 +627,7 @@ document.addEventListener("click",async e=>{
     case "copy": { const t=`«${verseText(cur.b,cur.c,cur.v)}» (${refStr(cur.b,cur.c,cur.v)})`; try{await navigator.clipboard.writeText(t);toast("Versículo copiado")}catch(err){toast("No se pudo copiar")} break }
     case "speak": if(speech.on){stopSpeech();render()} else startSpeech(1); break;
     case "speakFrom": { const v=cur.v; closeSheet(); startSpeech(v); break }
-    case "sToggle": if(speech.paused){speech.paused=false;speakCurrent();render()}else{speech.paused=true;speakGen++;try{speechSynthesis.cancel()}catch(err){}render()} break;
+    case "sToggle": if(speech.paused){speech.paused=false;keepAwake(true);speakCurrent();render()}else{speech.paused=true;speakGen++;try{speechSynthesis.cancel()}catch(err){}keepAwake(false);render()} break;
     case "sNext": speech.v++; speech.paused=false; speakCurrent(); break;
     case "sPrev": speech.v=Math.max(1,speech.v-1); speech.paused=false; speakCurrent(); break;
     case "sStop": stopSpeech(); render(); break;
