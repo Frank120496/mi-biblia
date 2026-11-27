@@ -98,7 +98,24 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.07em;color:var(--
 .reader .bk{font-family:var(--font-ui);font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:10px 0 0}
 .v{border-radius:5px;transition:background .25s;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:1px 0}
 .v sup{font-family:var(--font-ui);font-size:.6em;font-weight:700;color:var(--accent);margin:0 3px 0 2px;vertical-align:.45em;line-height:0}
-.v .x{font-family:var(--font-ui);font-size:.42em;opacity:.6;color:var(--gold);vertical-align:.5em;margin-left:1px;line-height:0}
+.xm{position:relative;font-family:var(--font-ui);font-size:.56em;font-weight:700;color:var(--gold);background:var(--gold-soft);border:1px solid var(--gold);border-radius:999px;min-width:1.7em;height:1.7em;padding:0 .4em;margin:0 2px;vertical-align:.45em;line-height:1.55em;display:inline-block;text-align:center}
+.xm::before{content:"";position:absolute;inset:-10px -6px}
+.xm.on{background:var(--gold);color:var(--surface)}
+.pop{position:absolute;z-index:35;width:min(420px,calc(100vw - 24px));max-height:min(60vh,460px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 34px rgba(0,0,0,.22);font-family:var(--font-ui)}
+.pop .ph{position:sticky;top:0;background:var(--surface);display:flex;align-items:center;gap:6px;padding:8px 6px 6px 14px;border-bottom:1px solid var(--line)}
+.pop .ph b{flex:1;font-size:14px}
+.pop .ph .ib{width:36px;height:36px}
+.pi{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.pi:last-child{border-bottom:0}
+.pi b{color:var(--accent);font-size:14px}
+.pi .tx{font-family:var(--font-text);font-size:15.5px;line-height:1.55}
+.pi .tx sup{font-family:var(--font-ui);font-size:.65em;font-weight:700;color:var(--accent);margin-right:2px}
+.pi .go{align-self:flex-start;display:inline-flex;flex-direction:row;white-space:nowrap;align-items:center;gap:4px;font-weight:600;font-size:14px;color:var(--accent);padding:6px 10px;border-radius:10px;background:var(--accent-soft)}
+.pop .more{width:100%;padding:12px;font-weight:600;color:var(--accent)}
+.xr .xi{border-radius:12px;background:var(--bg);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.xr .xi .tx{font-family:var(--font-text);font-size:15px;line-height:1.5}
+.xr .xi .tx sup{font-family:var(--font-ui);font-size:.65em;font-weight:700;color:var(--accent);margin-right:2px}
+.xr .xi .go{align-self:flex-start;display:inline-flex;flex-direction:row;white-space:nowrap;align-items:center;gap:4px;font-weight:600;font-size:14px;color:var(--accent);padding:6px 10px;border-radius:10px;background:var(--surface)}
 .v .nn{font-family:var(--font-ui);font-size:.6em;color:var(--accent);vertical-align:.45em;margin-left:2px;line-height:0}
 .v.hy{background:var(--hl-y)} .v.hg{background:var(--hl-g)} .v.hb{background:var(--hl-b)} .v.hr{background:var(--hl-r)}
 .v.sel{background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-soft)}
@@ -171,7 +188,7 @@ mark{background:var(--hl-y);color:inherit;border-radius:3px;padding:0 1px}
 <script>
 "use strict";
 const OFFLINE=true; /* true en la versión instalable sin internet */
-const APP_VER="2026.11.26-2318";
+const APP_VER="2026.11.27-1246";
 /* ---------- utilidades ---------- */
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -205,8 +222,8 @@ async function loadFile(name){
 
 /* ---------- estado (en el teléfono + respaldo en tu cuenta) ---------- */
 const LS="mibiblia.v1";
-let S={read:{},last:null,hl:{},notes:{},hist:[],ai:{},set:{fs:19,reading:"auto",rate:1,voice:"",autoNext:true,gap:5}};
-try{const raw=localStorage.getItem(LS);if(raw){const o=JSON.parse(raw);S=Object.assign(S,o);S.set=Object.assign({fs:19,reading:"auto",rate:1,voice:"",autoNext:true,gap:5},o.set||{})}}catch(e){}
+let S={read:{},last:null,hl:{},notes:{},hist:[],ai:{},set:{fs:19,reading:"auto",rate:1,voice:"",autoNext:true,gap:5,xmarks:true}};
+try{const raw=localStorage.getItem(LS);if(raw){const o=JSON.parse(raw);S=Object.assign(S,o);S.set=Object.assign({fs:19,reading:"auto",rate:1,voice:"",autoNext:true,gap:5,xmarks:true},o.set||{})}}catch(e){}
 let saveT=null,remote=null,remoteId=null;
 function save(){
   try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
@@ -283,8 +300,8 @@ function go(v,push=true){ if(push&&view){stack.push(view); if(OFFLINE) try{histo
 function goBack(){ stopSpeech(); view=stack.pop()||{name:"home"}; render(); }
 function openChapter(b,c,v,opts={}){
   const from=(view.name==="reader")?{b:view.b,c:view.c,v:opts.fromV||null}:null;
-  if(opts.xref&&from) backTo=from; else if(!opts.keepBack) backTo=null;
-  if(view.name==="reader"){ stopSpeech(); view={name:"reader",b,c,v}; render(); }
+  if(opts.xref&&from){ view.v=from.v; go({name:"reader",b,c,v,backTo:from}); }
+  else if(view.name==="reader"){ stopSpeech(); view={name:"reader",b,c,v,backTo:view.backTo}; render(); window.scrollTo(0,0); }
   else go({name:"reader",b,c,v});
   S.last={b,c,ts:Date.now()};
   S.hist=[{b,c,ts:Date.now()},...S.hist.filter(h=>!(h.b===b&&h.c===c))].slice(0,8);
@@ -297,6 +314,7 @@ function topbar(title,{back=true,right=""}={}){
   return `<header class="top">${back?`<button class="ib" data-a="back" aria-label="Regresar">${ic("back")}</button>`:""}<h1>${title}</h1>${right}</header>`;
 }
 function render(){
+  closePop();
   applySettings();
   const f={home:vHome,books:vBooks,chapters:vChapters,reader:vReader,search:vSearch,notes:vNotes}[view.name]||vHome;
   app().innerHTML=f();
@@ -348,7 +366,7 @@ function vReader(){
   const {b,c}=view,bk=BIB.books[b],ch=bk.c[c-1],read=isRead(b,c);
   const hasPrev=c>1||b>0, hasNext=c<bk.c.length||b<BIB.books.length-1;
   const vs=ch.map((t,i)=>{if(!t)return"";const v=i+1,k=`${b}.${c}.${v}`;const h=S.hl[k]&&S.hl[k].c;const x=XR[k];const n=S.notes[k]&&S.notes[k].t;
-    return `<span class="v${h?" h"+h:""}" data-v="${v}" id="v${v}"><sup>${v}</sup>${esc(t)}${x?`<span class="x" aria-label="tiene referencias">◆</span>`:""}${n?`<span class="nn" aria-label="tiene nota">✎</span>`:""}</span> `}).join("");
+    return `<span class="v${h?" h"+h:""}" data-v="${v}" id="v${v}"><sup>${v}</sup>${esc(t)}${x&&S.set.xmarks!==false?`<button class="xm" data-a="xpop" data-v="${v}" aria-label="${x.length} referencias de este versículo">${x.length}</button>`:""}${n?`<span class="nn" aria-label="tiene nota">✎</span>`:""}</span> `}).join("");
   return `<header class="top"><button class="ib" data-a="back" aria-label="Regresar">${ic("back")}</button>
    <h1><button data-a="book" data-b="${b}" aria-label="Elegir capítulo">${esc(bk.a)} ${c} ▾</button></h1>
    <button class="ib" data-a="search" aria-label="Buscar">${ic("search")}</button>
@@ -362,9 +380,9 @@ function vReader(){
     ${read?`<button class="btn gold" data-a="toggleRead">${ic("check")}Leído · toca para desmarcar</button>`:`<button class="btn primary" data-a="readNext">${ic("check")}Marcar como leído${hasNext?" y seguir":""}</button>`}
     <div class="pn"><button class="btn" data-a="prev" ${hasPrev?"":"disabled style=opacity:.4"}>${ic("prev")}Anterior</button><button class="btn" data-a="next" ${hasNext?"":"disabled style=opacity:.4"}>Siguiente${ic("next")}</button></div>
     <p class="extlink">Para comparar con tu Biblia Latinoamérica:<br><a href="https://sobicain.org/bibleapp/?bid=1" target="_blank" rel="noopener">Abrir en Sobicain ↗</a> y busca <b>${esc(bk.n)} ${c}</b></p>
-    <p class="small" style="text-align:center">Toca cualquier versículo para ver sus referencias, pedir una explicación, resaltar o tomar una nota. ◆ = tiene referencias.</p>
+    <p class="small" style="text-align:center">Toca un número dorado para ver los pasajes relacionados. Toca cualquier versículo para pedir una explicación, resaltar o tomar una nota.</p>
    </div></main>
-   ${backTo?`<button class="backchip" data-a="backTo">${ic("back").replace('aria-hidden="true"','aria-hidden="true" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2"')}Volver a ${esc(refStr(backTo.b,backTo.c,backTo.v))}</button>`:""}
+   ${view.backTo?`<button class="backchip" data-a="back">${ic("back").replace('aria-hidden="true"','aria-hidden="true" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2"')}Volver a ${esc(refStr(view.backTo.b,view.backTo.c,view.backTo.v))}</button>`:""}
    ${speech.on?playerHTML():""}`;
 }
 function afterReader(){
@@ -440,8 +458,43 @@ function openVerse(v){
    <div id="aiBox">${cached?aiHTML("En palabras de hoy",cached):""}</div>
    ${S.notes[k]?.t?`<div class="ai" style="background:var(--gold-soft)"><h4 style="color:var(--gold)">Mi nota</h4><p>${esc(S.notes[k].t).replace(/\n/g,"<br>")}</p></div>`:""}
    <h2 class="sec" style="margin-top:6px">${refs.length?`Referencias (${refs.length})`:"Referencias"}</h2>
-   ${refs.length?`<div class="xr">${refs.map(r=>{const [tb,tc,tv,ec,ev]=r;return `<button data-a="xref" data-b="${tb}" data-c="${tc}" data-v="${tv}"><b>${esc(refStr(tb,tc,tv,ec,ev))}</b><span>${esc(verseText(tb,tc,tv))}</span></button>`}).join("")}</div>`:`<p class="small">Este versículo no tiene referencias cruzadas en la base de datos.${BIB.books[b].s&&["Tob","Jdt","1Macc","2Macc","Wis","Sir","Bar"].includes(BIB.books[b].id)?" Los libros deuterocanónicos casi no tienen referencias en ella.":""}</p>`}
+   ${refs.length?`<div class="xr">${refs.map(r=>xrefItem(r,v,"xi")).join("")}</div>`:`<p class="small">Este versículo no tiene referencias cruzadas en la base de datos.${BIB.books[b].s&&["Tob","Jdt","1Macc","2Macc","Wis","Sir","Bar"].includes(BIB.books[b].id)?" Los libros deuterocanónicos casi no tienen referencias en ella.":""}</p>`}
   `);
+}
+/* ---------- globos de referencias ---------- */
+function rangeHTML(tb,tc,tv,ec,ev){
+  const ch=BIB.books[tb].c[tc-1]; if(!ch) return "";
+  let end=(ec&&ec!==tc)?ch.length:(ev||tv); const cap=tv+4, more=end>cap||(ec&&ec!==tc);
+  end=Math.min(end,cap,ch.length); let o="";
+  for(let i=tv;i<=end;i++) if(ch[i-1]) o+=`<sup>${i}</sup>${esc(ch[i-1])} `;
+  return o+(more?"…":"");
+}
+function xrefItem(r,fromV,cls){
+  const [tb,tc,tv,ec,ev]=r;
+  return `<div class="${cls}"><b>${esc(refStr(tb,tc,tv,ec,ev))}</b><div class="tx">${rangeHTML(tb,tc,tv,ec,ev)}</div>
+   <button class="go" data-a="xref" data-b="${tb}" data-c="${tc}" data-v="${tv}" data-from="${fromV}">Abrir ${esc(BIB.books[tb].a)} ${tc} completo ${ic("next").replace('aria-hidden="true"','aria-hidden="true" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2"')}</button></div>`;
+}
+let popPushed=false;
+function closePop(fromPop){
+  const p=$("#pop"); if(!p) return false;
+  p.remove(); document.querySelectorAll(".xm.on").forEach(x=>x.classList.remove("on"));
+  if(popPushed&&!fromPop){popPushed=false;ignorePop=true;history.back()} else popPushed=false;
+  return true;
+}
+function openPop(btn){
+  closePop(); const v=+btn.dataset.v, {b,c}=view, refs=XR[`${b}.${c}.${v}`]||[];
+  btn.classList.add("on");
+  const shown=refs.slice(0,6);
+  const p=document.createElement("div"); p.className="pop"; p.id="pop"; p.setAttribute("role","dialog"); p.setAttribute("aria-label","Referencias");
+  p.innerHTML=`<div class="ph"><b>${refs.length} referencia${refs.length>1?"s":""} de ${esc(refStr(b,c,v))}</b><button class="ib" data-a="closePop" aria-label="Cerrar">${ic("close")}</button></div>
+   ${shown.map(r=>xrefItem(r,v,"pi")).join("")}
+   ${refs.length>shown.length?`<button class="more" data-a="verseFromPop" data-v="${v}">Ver las ${refs.length} referencias</button>`:""}`;
+  document.body.appendChild(p);
+  const r=btn.getBoundingClientRect(), pw=p.offsetWidth, ph=p.offsetHeight, vw=document.documentElement.clientWidth, vh=window.innerHeight;
+  let left=r.left+r.width/2-pw/2; left=Math.max(12,Math.min(left,vw-pw-12));
+  let top=(r.bottom+8+ph<vh-70||r.top<ph+70)?r.bottom+8:r.top-8-ph;
+  p.style.left=(left+window.scrollX)+"px"; p.style.top=(Math.max(8,top)+window.scrollY)+"px";
+  if(OFFLINE){try{history.pushState({mb:3},"");popPushed=true}catch(e){}}
 }
 function aiHTML(title,text){return `<div class="ai"><h4>${title}</h4>${md(text)}</div>`}
 function md(t){return esc(t).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").split(/\n{2,}/).map(p=>`<p>${p.replace(/\n/g,"<br>")}</p>`).join("")}
@@ -589,6 +642,7 @@ function openSettings(){
    <div class="field"><label for="rate">Velocidad de la voz · <span id="ratev">${S.set.rate}×</span></label><input type="range" id="rate" min="0.6" max="1.6" step="0.1" value="${S.set.rate}"></div>
    <div class="field"><label for="voice">Voz</label>${vs.length?`<select id="voice">${vs.map(v=>`<option value="${esc(v.voiceURI)}" ${pickVoice()===v?"selected":""}>${esc(v.name)} (${esc(v.lang)})</option>`).join("")}</select>`:`<p class="small">Tu teléfono aún no ofrece voces en español. En Android revisa Ajustes › Sistema › Idioma › Texto a voz e instala el español.</p>`}</div>
    <div class="field"><label>Pausa antes del siguiente capítulo</label><div class="opts">${[0,3,5,10].map(g=>`<button class="${+S.set.gap===g?"on":""}" data-a="setGap" data-g="${g}">${g?g+" s":"Sin pausa"}</button>`).join("")}</div></div>
+   <div class="field"><label><input type="checkbox" id="xmarks" ${S.set.xmarks!==false?"checked":""} style="width:auto;margin-right:8px">Mostrar en el texto las marcas de referencias (números dorados)</label></div>
    <div class="field"><label><input type="checkbox" id="autoNext" ${S.set.autoNext?"checked":""} style="width:auto;margin-right:8px">Al terminar de escuchar un capítulo, seguir con el siguiente</label></div>
    <div class="field"><label for="imp">Pasar mi avance a la otra versión</label>
     <p class="small" style="margin:0">Tienes la app en claude.ai y la instalada en tu teléfono. Para pasar tu avance, notas y resaltados de una a otra: toca <b>Copiar mi avance</b> en una, y en la otra pégalo aquí y toca <b>Cargar</b>. No se borra nada; se juntan.</p>
@@ -604,6 +658,7 @@ function openSettings(){
   $("#rate").oninput=e=>{S.set.rate=+e.target.value;$("#ratev").textContent=S.set.rate+"×";save()};
   const sv=$("#voice"); if(sv) sv.onchange=e=>{S.set.voice=e.target.value;save()};
   $("#autoNext").onchange=e=>{S.set.autoNext=e.target.checked;save()};
+  $("#xmarks").onchange=e=>{S.set.xmarks=e.target.checked;save();if(view.name==="reader")render()};
 }
 function openNote(){
   const {k}=cur;
@@ -616,6 +671,7 @@ function openNote(){
 
 /* ---------- eventos ---------- */
 document.addEventListener("click",async e=>{
+  if($("#pop")&&!e.target.closest("#pop")&&!e.target.closest(".xm")){closePop();return}
   const vEl=e.target.closest(".reader .v");
   if(vEl&&!e.target.closest("[data-a]")){openVerse(+vEl.dataset.v);return}
   const el=e.target.closest("[data-a]"); if(!el) return;
@@ -638,8 +694,10 @@ document.addEventListener("click",async e=>{
     case "next": { const n=nextOf(view.b,view.c); if(n) openChapter(n[0],n[1]); break }
     case "markbook": { const b=+d.b; for(let c=1;c<=BIB.books[b].c.length;c++) if(!isRead(b,c)) S.read[ckey(b,c)]=Date.now(); save(); render(); break }
     case "unmarkbook": { const b=+d.b; for(let c=1;c<=BIB.books[b].c.length;c++) delete S.read[ckey(b,c)]; save(); render(); break }
-    case "xref": { const fromV=cur&&cur.v; closeSheet(); openChapter(+d.b,+d.c,+d.v,{xref:true,fromV}); break }
-    case "backTo": { const t=backTo; backTo=null; openChapter(t.b,t.c,t.v,{keepBack:false}); break }
+    case "xref": { const fromV=d.from?+d.from:(cur&&cur.v); const hadPop=!!$("#pop"); closePop(); closeSheet(); openChapter(+d.b,+d.c,+d.v,{xref:true,fromV}); break }
+    case "xpop": if(el.classList.contains("on")) closePop(); else openPop(el); break;
+    case "closePop": closePop(); break;
+    case "verseFromPop": { const v=+d.v; closePop(); openVerse(v); break }
     case "explain": explain(); break;
     case "forceUpdate": {
       if(!navigator.onLine){toast("Necesitas internet para actualizar");break}
@@ -689,6 +747,7 @@ function migrateOrder(){
 if(OFFLINE){
   window.addEventListener("popstate",()=>{
     if(ignorePop){ignorePop=false;return}
+    if($("#pop")){closePop(true);return}
     if($("#layer").innerHTML){sheetPushed=false;closeSheet(true);return}
     if(stack.length){if(view.name==="reader")backTo=null;goBack()}
   });
