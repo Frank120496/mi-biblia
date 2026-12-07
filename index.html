@@ -188,7 +188,7 @@ mark{background:var(--hl-y);color:inherit;border-radius:3px;padding:0 1px}
 <script>
 "use strict";
 const OFFLINE=true; /* true en la versión instalable sin internet */
-const APP_VER="2026.11.27-1246";
+const APP_VER="2026.12.06-2216";
 /* ---------- utilidades ---------- */
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -259,7 +259,10 @@ async function connectRemote(){
 }
 
 /* ---------- ayudas de la Biblia ---------- */
-let BIB=null,XR=null,BY={},TOTAL_CH=0;
+let BIB=null,XR=null,BY={},TOTAL_CH=0,PLAT=null,BLD=null,importing=false;
+const BL_KEY="bl:v1";
+const isBL=()=>BIB&&BIB.short==="Latinoamericana";
+function setVersion(v){ BIB=(v==="bl"&&BLD)?BLD:PLAT; S.set.ver=(BIB===BLD)?"bl":"platense"; IDX=null; TOTAL_CH=0; BIB.books.forEach(bk=>TOTAL_CH+=bk.c.length); save(); }
 const ckey=(b,c)=>BIB.books[b].id+"."+c;
 const isRead=(b,c)=>!!S.read[ckey(b,c)];
 function refStr(b,c,v,ec,ev){const a=BIB.books[b].a;let s=`${a} ${c}`;if(v){s+=","+v;if(ec&&ec!==c)s+=`–${ec},${ev}`;else if(ev&&ev!==v)s+="-"+ev}return s}
@@ -316,7 +319,7 @@ function topbar(title,{back=true,right=""}={}){
 function render(){
   closePop();
   applySettings();
-  const f={home:vHome,books:vBooks,chapters:vChapters,reader:vReader,search:vSearch,notes:vNotes}[view.name]||vHome;
+  const f={home:vHome,books:vBooks,chapters:vChapters,reader:vReader,search:vSearch,notes:vNotes,intro:vIntro}[view.name]||vHome;
   app().innerHTML=f();
   if(view.name==="reader") afterReader();
   if(view.name==="search"){const i=$("#q");i.value=view.q||"";if(!view.q)i.focus();if(view.q)doSearch(view.q)}
@@ -328,7 +331,7 @@ function vHome(){
    :`<button class="card continue" data-a="open" data-b="${BY.Matt}" data-c="1"><small>Para empezar</small><strong>Evangelio según san Mateo</strong><span>O elige cualquier libro abajo</span></button>`;
   const hist=S.hist.filter(h=>!last||h.b!==last.b||h.c!==last.c).slice(0,4);
   return topbar("Mi Biblia",{back:false,right:`<button class="ib" data-a="settings" aria-label="Ajustes de lectura">${ic("text")}</button>`})+`<main>
-   <p class="hello">${saludo()}</p><p class="sub">Biblia Platense · 73 libros</p>
+   <p class="hello">${saludo()}</p><p class="sub">${esc(BIB.name)}${BLD?` · <button data-a="switchVer" style="color:var(--accent);font-weight:600;text-decoration:underline">Cambiar a ${isBL()?"Platense":"Latinoamericana"}</button>`:""}</p>
    ${cont}
    <div class="stats">
     <div class="stat"><b>${r}</b><span>capítulos leídos de ${TOTAL_CH}</span></div>
@@ -357,10 +360,18 @@ function vBooks(){
 function vChapters(){
   const b=view.b,bk=BIB.books[b],[r,n]=bookProgress(b);
   return topbar(esc(bk.n))+`<main>
+   ${bk.intro&&bk.intro.length?`<button class="row" data-a="intro" data-b="${b}" style="margin-bottom:14px"><div class="t"><b>Introducción al libro</b><span>${esc((bk.intro.find(p=>p.length>120)||bk.intro[0]).slice(0,140))}…</span></div><span style="width:22px;height:22px;flex:none;color:var(--accent)">${ic("next").replace('aria-hidden="true"','aria-hidden="true" style="width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2"')}</span></button>`:""}
    <div class="legend"><span><i></i>Leído</span><span>${r} de ${n} capítulos</span></div>
    <div class="chgrid">${bk.c.map((_,k)=>`<button class="ch${isRead(b,k+1)?" read":""}${S.last&&S.last.b===b&&S.last.c===k+1?" cur":""}" data-a="open" data-b="${b}" data-c="${k+1}" aria-label="Capítulo ${k+1}${isRead(b,k+1)?", leído":""}">${k+1}</button>`).join("")}</div>
    ${r<n?`<div style="margin-top:22px"><button class="btn" data-a="markbook" data-b="${b}">${ic("check")}Marcar todo el libro como leído</button></div>`:`<div style="margin-top:22px"><button class="btn" data-a="unmarkbook" data-b="${b}">Quitar marcas de este libro</button></div>`}
   </main>`;
+}
+function vIntro(){
+  const bk=BIB.books[view.b];
+  return topbar("Introducción")+`<main><article class="reader" style="font-size:calc(var(--fs) - 1px)">
+   <p class="bk">${esc(BIB.name)}</p><h2>${esc(bk.n)}</h2>
+   ${(bk.intro||[]).map(p=>`<p style="margin:0 0 .9em">${esc(p)}</p>`).join("")}
+   </article><div class="endbox"><button class="btn primary" data-a="open" data-b="${view.b}" data-c="1">Empezar a leer ${esc(bk.n)} 1</button></div></main>`;
 }
 function vReader(){
   const {b,c}=view,bk=BIB.books[b],ch=bk.c[c-1],read=isRead(b,c);
@@ -373,13 +384,15 @@ function vReader(){
    <button class="ib" data-a="settings" aria-label="Ajustes de lectura">${ic("text")}</button>
    <button class="ib${speech.on?" on":""}" data-a="speak" aria-label="Leer en voz alta">${ic("play")}</button></header>
    <main><article class="reader paras">
-    <p class="bk">${esc(bk.n)}</p><h2>Capítulo ${c}</h2>
+    <p class="bk">${esc(bk.n)} · ${esc(BIB.short||"Platense")}</p><h2>Capítulo ${c}</h2>
+    ${c===1&&bk.intro&&bk.intro.length?`<p style="font-family:var(--font-ui);font-size:14px;margin:4px 0 12px"><button data-a="intro" data-b="${b}" style="color:var(--accent);font-weight:600">Leer la introducción al libro ›</button></p>`:""}
+    ${isBL()&&BIB.filled&&BIB.filled.includes(bk.id+"."+c)?`<p class="small" style="background:var(--gold-soft);padding:10px 12px;border-radius:10px;font-family:var(--font-ui)">Este capítulo no venía en tu PDF. Se muestra el de la Biblia Platense.</p>`:""}
     <p>${vs}</p>
    </article>
    <div class="endbox">
     ${read?`<button class="btn gold" data-a="toggleRead">${ic("check")}Leído · toca para desmarcar</button>`:`<button class="btn primary" data-a="readNext">${ic("check")}Marcar como leído${hasNext?" y seguir":""}</button>`}
     <div class="pn"><button class="btn" data-a="prev" ${hasPrev?"":"disabled style=opacity:.4"}>${ic("prev")}Anterior</button><button class="btn" data-a="next" ${hasNext?"":"disabled style=opacity:.4"}>Siguiente${ic("next")}</button></div>
-    <p class="extlink">Para comparar con tu Biblia Latinoamérica:<br><a href="https://sobicain.org/bibleapp/?bid=1" target="_blank" rel="noopener">Abrir en Sobicain ↗</a> y busca <b>${esc(bk.n)} ${c}</b></p>
+    ${isBL()?"":`<p class="extlink">Para comparar con tu Biblia Latinoamérica:<br><a href="https://sobicain.org/bibleapp/?bid=1" target="_blank" rel="noopener">Abrir en Sobicain ↗</a> y busca <b>${esc(bk.n)} ${c}</b></p>`}
     <p class="small" style="text-align:center">Toca un número dorado para ver los pasajes relacionados. Toca cualquier versículo para pedir una explicación, resaltar o tomar una nota.</p>
    </div></main>
    ${view.backTo?`<button class="backchip" data-a="back">${ic("back").replace('aria-hidden="true"','aria-hidden="true" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2"')}Volver a ${esc(refStr(view.backTo.b,view.backTo.c,view.backTo.v))}</button>`:""}
@@ -519,7 +532,7 @@ const claudeURL=p=>"https://claude.ai/new?q="+encodeURIComponent(p);
 function explain(){ ask($("#aiBox"),"En palabras de hoy","e:"+cur.k,explainPrompt(),"default"); }
 function explainPrompt(){
   const {b,c,v}=cur,bk=BIB.books[b];
-  return `Eres un acompañante de lectura bíblica para un lector católico de México. Explica el versículo marcado como (ESTE), de ${bk.n} ${c},${v}, en la traducción de la Biblia Platense (Straubinger).
+  return `Eres un acompañante de lectura bíblica para un lector católico de México. Explica el versículo marcado como (ESTE), de ${bk.n} ${c},${v}, en la traducción ${BIB.name}.
 
 Contexto (versículos cercanos):
 ${ctxVerses(b,c,v)}
@@ -537,7 +550,7 @@ function wordMeaning(w){
 }
 function wordPrompt(w){
   const {b,c,v}=cur,bk=BIB.books[b],t=verseText(b,c,v);
-  return `Un lector católico de México está leyendo ${bk.n} ${c},${v} (Biblia Platense): "${t}"
+  return `Un lector católico de México está leyendo ${bk.n} ${c},${v} (${BIB.name}): "${t}"
 
 ¿Qué significa la palabra "${w}" en este versículo? Responde en español de México, sencillo y sin saludar, en máximo 70 palabras: primero el significado en este contexto; si es un nombre de persona, lugar o un concepto bíblico importante, explica brevemente quién o qué es; si ayuda, menciona la palabra hebrea o griega original. Si es una palabra común, dilo en una línea.`;
 }
@@ -629,6 +642,30 @@ function nextOf(b,c){if(c<BIB.books[b].c.length)return[b,c+1];if(b<BIB.books.len
 function prevOf(b,c){if(c>1)return[b,c-1];if(b>0)return[b-1,BIB.books[b-1].c.length];return null}
 function markRead(b,c,val){const k=ckey(b,c);if(val)S.read[k]=Date.now();else delete S.read[k];save()}
 
+/* ---------- cargar la Biblia Latinoamericana desde el PDF del usuario ---------- */
+async function importBL(file){
+  importing=true; keepAwake(true);
+  sheet("Cargando tu Biblia",`<p class="small" style="margin-top:0">No cierres la app ni apagues la pantalla. Esto se hace una sola vez.</p>
+   <div class="bar" style="height:12px;margin:14px 0 8px"><i id="blbar" style="width:1%"></i></div>
+   <p class="small" id="blmsg">Preparando…</p>`);
+  const msg=t=>{const m=$("#blmsg");if(m)m.textContent=t}, bar=f=>{const b=$("#blbar");if(b)b.style.width=Math.max(1,Math.round(f*100))+"%"};
+  try{
+    const base=new URL(".",location.href);
+    const pdfjs=await import(new URL("lib/pdf.min.js",base).href);
+    pdfjs.GlobalWorkerOptions.workerSrc=new URL("lib/pdf.worker.min.js",base).href;
+    const mod=await import(new URL("importar.js?v="+APP_VER,base).href);
+    const res=await mod.importarLatinoamericana(file,PLAT,pdfjs,(f,t)=>{bar(f);if(t)msg(t)});
+    await idbPut(BL_KEY,res); BLD=res; setVersion("bl");
+    $("#sbd").innerHTML=`<p style="margin-top:0"><b>¡Listo!</b> Tu Biblia Latinoamericana quedó guardada en este dispositivo.</p>
+     <p class="small">${res.stats.books} libros · ${res.stats.verses.toLocaleString("es-MX")} versículos.${res.filled.length?` A tu PDF le faltan ${res.filled.length} capítulo${res.filled.length>1?"s":""} (${res.filled.map(k=>{const [id,c]=k.split(".");return BIB.books[BY[id]].a+" "+c}).join(", ")}); en su lugar se muestra la Platense.`:""}</p>
+     <p class="small">Puedes cambiar de versión cuando quieras en Ajustes o en la pantalla de inicio.</p>
+     <button class="btn primary" data-a="closeSheet">Empezar a leer</button>`;
+    render();
+  }catch(e){
+    console.error(e);
+    $("#sbd").innerHTML=`<p style="margin-top:0"><b>No se pudo cargar.</b></p><p class="small">${e&&e.message==="formato"?"Ese PDF no parece ser la Biblia Latinoamericana o tiene un formato distinto al esperado.":"Puede que el teléfono se haya quedado sin memoria o que el archivo esté dañado. Cierra otras apps e inténtalo de nuevo."}</p><button class="btn" data-a="closeSheet">Cerrar</button>`;
+  }finally{ importing=false; keepAwake(false); }
+}
 /* ---------- ajustes ---------- */
 function applySettings(){
   document.documentElement.style.setProperty("--fs",S.set.fs+"px");
@@ -637,6 +674,12 @@ function applySettings(){
 function openSettings(){
   const vs=speech.voices;
   sheet("Ajustes de lectura",`
+   <div class="field"><label>Versión de la Biblia</label>
+    <div class="opts"><button class="${!isBL()?"on":""}" data-a="setVer" data-v="platense">Platense</button>${BLD?`<button class="${isBL()?"on":""}" data-a="setVer" data-v="bl">Latinoamericana</button>`:""}</div>
+    ${BLD?`<p class="small" style="margin:0">La Latinoamericana está guardada solo en este dispositivo (cargada el ${new Date(BLD.ts).toLocaleDateString("es-MX")}).</p><button class="btn" data-a="removeBL">Quitar la Latinoamericana de este dispositivo</button>`
+    :`<p class="small" style="margin:0">Si tienes tu Biblia Latinoamericana en PDF, la app la lee y la guarda solo en este dispositivo; no se sube a ningún lado. Tarda unos minutos y necesita tener la app abierta y la pantalla encendida.</p>
+    <label class="btn" for="blfile" style="cursor:pointer">${ic("book")}Cargar Biblia Latinoamericana (PDF)</label><input type="file" id="blfile" accept="application/pdf,.pdf" style="display:none">`}
+   </div>
    <div class="field"><label for="fs">Tamaño de letra · <span id="fsv">${S.set.fs}</span> px</label><input type="range" id="fs" min="15" max="30" step="1" value="${S.set.fs}"></div>
    <div class="field"><label>Fondo</label><div class="opts">${[["auto","Automático"],["claro","Claro"],["sepia","Sepia"],["oscuro","Oscuro"]].map(([k,l])=>`<button class="${S.set.reading===k?"on":""}" data-a="setRead" data-k="${k}">${l}</button>`).join("")}</div></div>
    <div class="field"><label for="rate">Velocidad de la voz · <span id="ratev">${S.set.rate}×</span></label><input type="range" id="rate" min="0.6" max="1.6" step="0.1" value="${S.set.rate}"></div>
@@ -652,13 +695,14 @@ function openSettings(){
    ${OFFLINE?`<div class="field"><label>Actualizar la app</label>
     <p class="small" style="margin:0">Versión ${APP_VER}. Descarga la versión más nueva. Tu avance, notas y resaltados no se borran. Necesita internet.</p>
     <button class="btn" data-a="forceUpdate">Buscar actualización</button></div>`:""}
-   <p class="small">${OFFLINE?"Tu avance, notas y resaltados se guardan solo en este teléfono. La app funciona sin internet; preguntarle a Claude sí necesita conexión.":"Tu avance, notas y resaltados se guardan en este teléfono y, cuando hay internet, también en tu cuenta."}<br>Texto: Biblia Platense, traducción de Mons. Juan Straubinger (dominio público). Referencias cruzadas: OpenBible.info (CC-BY).</p>
+   <p class="small">${OFFLINE?"Tu avance, notas y resaltados se guardan solo en este teléfono. La app funciona sin internet; preguntarle a Claude sí necesita conexión.":"Tu avance, notas y resaltados se guardan en este teléfono y, cuando hay internet, también en tu cuenta."}<br>Texto: Biblia Platense, traducción de Mons. Juan Straubinger (dominio público)${BLD?"; Biblia Latinoamericana, desde tu propio PDF, guardada solo en este dispositivo":""}. Referencias cruzadas: OpenBible.info (CC-BY).</p>
   `);
   $("#fs").oninput=e=>{S.set.fs=+e.target.value;$("#fsv").textContent=S.set.fs;applySettings();save()};
   $("#rate").oninput=e=>{S.set.rate=+e.target.value;$("#ratev").textContent=S.set.rate+"×";save()};
   const sv=$("#voice"); if(sv) sv.onchange=e=>{S.set.voice=e.target.value;save()};
   $("#autoNext").onchange=e=>{S.set.autoNext=e.target.checked;save()};
   $("#xmarks").onchange=e=>{S.set.xmarks=e.target.checked;save();if(view.name==="reader")render()};
+  const bf=$("#blfile"); if(bf) bf.onchange=e=>{const f=e.target.files&&e.target.files[0]; if(f) importBL(f)};
 }
 function openNote(){
   const {k}=cur;
@@ -676,7 +720,7 @@ document.addEventListener("click",async e=>{
   if(vEl&&!e.target.closest("[data-a]")){openVerse(+vEl.dataset.v);return}
   const el=e.target.closest("[data-a]"); if(!el) return;
   const a=el.dataset.a,d=el.dataset;
-  if(a==="closeSheet"){ if(e.target===el||el.classList.contains("ib")) closeSheet(); return }
+  if(a==="closeSheet"){ if(importing) return; if(e.target===el||el.tagName==="BUTTON") closeSheet(); return }
   switch(a){
     case "back": if(view.name==="reader"){backTo=null} if(OFFLINE&&stack.length){history.back()} else goBack(); break;
     case "books": go({name:"books",t:d.t||((S.last&&S.last.b>=BY.Matt)?"nt":"at")}); break;
@@ -686,6 +730,10 @@ document.addEventListener("click",async e=>{
     case "search": go({name:"search"}); break;
     case "notes": go({name:"notes"}); break;
     case "settings": openSettings(); break;
+    case "switchVer": setVersion(isBL()?"platense":"bl"); render(); toast(`Ahora lees la ${BIB.name}`); break;
+    case "setVer": setVersion(d.v); closeSheet(); render(); toast(`Ahora lees la ${BIB.name}`); break;
+    case "intro": go({name:"intro",b:+d.b}); break;
+    case "removeBL": { const b=el; if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Toca otra vez para confirmar";break} await idbPut(BL_KEY,null); BLD=null; setVersion("platense"); closeSheet(); render(); toast("Se quitó la Latinoamericana de este dispositivo"); break }
     case "setGap": S.set.gap=+d.g; save(); el.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===el)); break;
     case "setRead": S.set.reading=d.k; save(); applySettings(); el.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===el)); break;
     case "toggleRead": markRead(view.b,view.c,!isRead(view.b,view.c)); render(); break;
@@ -753,15 +801,18 @@ if(OFFLINE){
   });
   if("serviceWorker" in navigator){
     const hadCtrl=!!navigator.serviceWorker.controller; let reloaded=false;
-    navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(hadCtrl&&!reloaded){reloaded=true;location.reload()} });
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(hadCtrl&&!reloaded&&!importing){reloaded=true;location.reload()} });
     window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{try{r.update()}catch(e){}}).catch(()=>{}));
   }
 }
 /* ---------- arranque ---------- */
 (async()=>{
   try{
-    [BIB,XR]=await Promise.all([loadFile("biblia.json"),loadFile("referencias.json")]);
-    BIB.books.forEach((bk,i)=>{BY[bk.id]=i;TOTAL_CH+=bk.c.length});
+    [PLAT,XR]=await Promise.all([loadFile("biblia.json"),loadFile("referencias.json")]);
+    PLAT.short="Platense"; BIB=PLAT;
+    PLAT.books.forEach((bk,i)=>{BY[bk.id]=i;TOTAL_CH+=bk.c.length});
+    try{ BLD=await idbGet(BL_KEY); }catch(e){ BLD=null }
+    if(BLD&&S.set.ver==="bl") setVersion("bl");
     migrateOrder();
     render();
     connectRemote();
